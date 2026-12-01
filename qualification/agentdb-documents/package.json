@@ -7,6 +7,7 @@
     "qualify": "node --experimental-strip-types probe.mts",
     "qualify:revision-cells": "node --max-old-space-size=256 --experimental-strip-types revision-cells-probe.mts",
     "qualify:publication": "node --max-old-space-size=256 --experimental-strip-types --test --test-concurrency=1 publication.test.mts",
+    "qualify:publication:live": "node --max-old-space-size=256 --experimental-strip-types live-publication.mts --live",
     "typecheck": "tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --allowImportingTsExtensions --skipLibCheck *.mts"
   },
   "dependencies": {

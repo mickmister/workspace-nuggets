@@ -142,3 +142,43 @@ review integration remain open. No live import/cutover or provider target used.
 Compact remotely persisted findings: `threads/task-62a.9/publication-findings.md`.
 Source commits/pushes preserve this qualification; no release or operational CLI
 substitution is implied.
+
+## First live provider check (task-62a.10)
+
+The user designated Varlock with
+`/var/lib/vd/vault/gh-agentic-workflows/.env.schema` and object root
+`workspaces/<VD-workspace-UUID>/documents/`. The actual session workspace ID is
+`46e5772c-a538-498f-b3ae-4d7073dddc39`; it is not the readable Git storage handle
+or nugs stable ref. The runner rejects a missing/invalid `VK_WORKSPACE_ID`.
+
+From this directory:
+
+```sh
+npm exec --yes --package=varlock@1.25.0 -- varlock run \
+  --path /var/lib/vd/vault/gh-agentic-workflows/.env.schema \
+  --inject vars --filter 'AWS_*,S3_CACHE_*,CF_ACCESS_CLIENT_*' \
+  --redact-stdout -- npm run qualify:publication:live
+```
+
+`live-publication.mts` reads only the injected storage configuration, never dumps
+credentials/endpoint/bucket/headers/SDK error bodies, and uses the specified root
+plus `qualification/task-62a.10/<random-UUID>/`. Every request is scope-checked.
+The run writes tiny synthetic fixtures, verifies/copies them inside that run and
+deletes only that run's objects. It requires explicit `--live`, caps overlap at
+two, inventory at 160 objects, copy payload at 256 KiB, V8 heap at 256 MiB, and I/O
+at 150 seconds plus a separate 40-second cleanup budget. These are not RSS or
+provider-cost guarantees.
+
+Recorded first live R2 run: **5/5 pass**, 503 SDK calls including cleanup,
+46,747 PUT body bytes / 68,875 declared GET body bytes, independent quiesced
+copy of 51 objects / 19,467 bytes. Cleanup deleted 102 synthetic objects and
+verified zero remaining. Conflicting creates/updates and stale replay reject;
+an injected client-side acknowledgement loss after real provider success
+reconciles after a later update. No provider outage/process crash was induced.
+
+This resolves missing provider access for the candidate path, not package-release
+or production adoption. The source-imported proposed AgentDB primitive remains
+unreleased; package build/distribution, durable admission/key retention, native
+pins/discovery/retention and client/review/import acceptance remain. Git remains
+current document authority. Compact evidence:
+`threads/task-62a.10/live-provider-findings.md`.
