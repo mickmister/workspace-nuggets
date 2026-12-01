@@ -1,0 +1,19 @@
+{
+  "name": "nugs-agentdb-documents-qualification",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22.19"},
+  "scripts": {
+    "qualify": "node --experimental-strip-types probe.mts",
+    "qualify:revision-cells": "node --max-old-space-size=256 --experimental-strip-types revision-cells-probe.mts",
+    "qualify:publication": "node --max-old-space-size=256 --experimental-strip-types --test --test-concurrency=1 publication.test.mts",
+    "typecheck": "tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --allowImportingTsExtensions --skipLibCheck *.mts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1181.0",
+    "@backloghq/agentdb": "2.3.0",
+    "@backloghq/opslog": "0.8.1",
+    "@backloghq/opslog-s3": "0.4.1"
+  },
+  "devDependencies": {"@types/node": "22.19.0", "typescript": "5.9.3"}
+}
