@@ -1,0 +1,14 @@
+{
+  "name": "@mickmister/nugs-reviews",
+  "version": "0.0.0",
+  "private": true,
+  "files": ["dist", "README.md"],
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "scripts": {
+    "build": "node --max-old-space-size=192 node_modules/typescript/bin/tsc -p tsconfig.json",
+    "bundle": "node --max-old-space-size=192 bundle.mjs"
+  },
+  "dependencies": { "zod": "4.6.7" },
+  "devDependencies": { "@types/node": "22.19.0", "typescript": "5.9.3", "esbuild": "0.27.0" }
+}
