@@ -2,6 +2,16 @@
 
 A standalone Go CLI and MCP server for workspace-scoped agent context.
 
+This is the current integrated implementation. The planned TypeScript migration
+is tracked in [issue #2](https://github.com/mickmister/workspace-nuggets/issues/2):
+qualify document revisions through BacklogHQ with S3-backed AgentDB, then migrate
+retained documents/reviews and later tasks. Local experiments and live-provider
+checks do not constitute a production cutover or released replacement. Preserve
+Git revision links, original review answers and Beads/Dolt access until the
+corresponding migration is verified. The target exposes operations directly to Pi
+and Actions, with Kody as a source-owned, CI-published ChatGPT adapter. Devframe workflow capability
+convergence has its own integration/release owner (`task-16a.12.7`).
+
 ## Current storage support
 
 Implemented storage includes Git-backed **Beads and documents** and S3-backed
@@ -19,7 +29,7 @@ session resume remains planned work.
 | Documents | `refs/documents/<workspace>` | Implemented: authored forms, plans, decisions and reports as Git blobs/commits |
 | Messages | S3, workspace-first/type-second | Authored text/attachments, compressed content sharing, bounded catalogs and explicit reader ACK |
 | Media | S3, workspace-first/type-second | Exact binary files including screenshots, bounded metadata catalogs and pinned reads |
-| Sessions | Planned S3 or Actions artifacts | CI-only native resume bundles; native payloads do not belong in Git |
+| Sessions | Execution-owned private S3 | Native resume storage is separate; nugs session resume remains planned |
 | OTel | Backend/namespace undecided | Required separate type; capture, content policy and retention remain design work |
 
 Messages and sessions are separate first-class kinds, not document subdirectories.
@@ -79,12 +89,12 @@ nugs workspace provision --purpose "Explore requirements before selecting reposi
 nugs documents list
 
 # Create only; reads exact bytes from a file, or stdin when --file is omitted.
-nugs documents upsert --name reviews/design.md --file ./design.md
+nugs documents upsert --name threads/my-task/design.md --file ./design.md
 
-nugs documents read --name reviews/design.md
+nugs documents read --name threads/my-task/design.md
 
 # Update using the version returned by read/list/upsert.
-nugs documents upsert --name reviews/design.md --expected "$VERSION" --file ./design.md
+nugs documents upsert --name threads/my-task/design.md --expected "$VERSION" --file ./design.md
 ```
 
 All commands return JSON. Read results contain `content_base64` for exact bytes,
@@ -192,12 +202,14 @@ these use the document backend, which preserves arbitrary exact bytes under
 to keep them out of source refs.
 
 ```sh
-nugs documents upsert --name forms/workspace-composition.json --file /tmp/opencode/form.json
-nugs documents read --name forms/workspace-composition.json
+nugs documents upsert --name threads/my-task/workspace-composition.json --file /tmp/opencode/form.json
+nugs documents read --name threads/my-task/workspace-composition.json
 ```
 
-Record the returned resource URI/version in the bead, and attach forms using
-`beads-form` as well. Use the observed version for artifact updates. Repository
+Use authored namespaces `projects/`, `threads/`, `review-requests/` or `archive/`.
+Record the returned resource URI/version in the owning Bead and provide full
+revision-pinned viewer links. Preserve real form IDs and original answers; review
+workflow acceptance has its own owner. Use the observed version for updates. Repository
 `AGENTS.md`, CLI help and MCP initialization instructions communicate this workflow.
 Maintained project documentation, schemas and reusable test fixtures remain
 source-controlled; purpose, rather than a `.json` extension, determines placement.
@@ -347,7 +359,7 @@ resolver; neither can bypass engagement boundaries. Available tools include:
 - `beads_inspect` / `beads_configure`: optional `workspace` and local workspace
   `root`; omitted root discovers the outer workspace redirect from server cwd.
 - `documents_list`: same input; returns resource URIs and versions.
-- `document_read`: add `"name": "reviews/design.md"`.
+- `document_read`: add `"name": "threads/my-task/design.md"`.
 - `document_upsert`: add `"name"`, `"expected_version"` (empty for create only),
   and exactly one of `"text"` or `"content_base64"`.
 
