@@ -1,7 +1,10 @@
 # Private Backlog task document proof — task-62a.13, lane A
 
 Maintained qualification and reusable boundary, **not operational integration**.
-Base inspected: `ad95cbdd284e43b401463e0d6f75375406c54108` (matched assignment).
+Original base inspected: `ad95cbdd284e43b401463e0d6f75375406c54108`.
+Cycle 2 repairs start from the previous candidate
+`d1ee97ce7520de2431218fde950ff8e528c55705` (actual worktree HEAD, not a
+claim that the latest integration destination still equals the original base).
 The separate review-publication commit was unavailable in this worktree's object
 store; no ReviewService was copied, assumed integrated, or replaced.
 
@@ -70,10 +73,18 @@ Both strategies remain explicit; no production/default format has been chosen:
   reverse byte splice (common prefix/suffix, removed count, base64 replacement).
   This bounded algorithm favors localized edits, not multiple distant edits.
 
+Invalid UTF-8 in base64 history metadata is rejected before JSON parsing; it
+cannot silently replace original reference bytes with U+FFFD.
 Digest mismatch, malformed patch/base64, duplicate IDs, invalid references and
 unsupported versions fail closed. Missing envelope/unknown revision/empty or
 incomplete chain report missing history. No silent migration, pruning or adoption
-of plain Markdown. Revision count catches accidental tail removal; digests are
+of plain Markdown. The write boundary validates the prepared/observed relationship
+before any write: only an exact no-op or one same-strategy append preserving every
+old revision ID, digest, reconstructed byte sequence and reference is permitted.
+New initialization requires exactly one revision. Reset, rollback/pruning, changed
+retained references/bytes and matching-observation plain-Markdown adoption are
+permanently tested against actual operations, with no write and unchanged storage.
+Revision count catches accidental tail removal; digests are
 integrity checks, **not authenticated tamper evidence**: a malicious complete
 rewrite or deletion with corrected metadata cannot be detected without an external
 trusted receipt. No independent archival guarantee is asserted.
@@ -84,7 +95,7 @@ overflow, oversized input, and revision-count overflow are tested before writes.
 
 ## Measured bounded comparison
 
-Four sequential test cases pass, including pinned-source checksum verification.
+Five sequential test cases pass, including pinned-source checksum verification.
 Three nearby edits have content sizes **538 / 546 / 546 bytes**:
 
 | Strategy | Final envelope bytes | Actual writeDoc calls | Submitted bytes across writes | readDoc calls including reopen/history checks |
@@ -113,7 +124,23 @@ Task count remains one. Cross-process/remote-backend races are not qualified.
 A wrapper injects acknowledgement loss only AFTER a real writeDoc completes.
 The boundary reports UNCERTAIN; shutdown/reopen proves exact prepared bytes
 persisted. Reconciliation reads those exact bytes and does not replay the known
-write. This is not exactly-once/no-duplicate delivery: after a later overwrite,
+write, but still reports UNCERTAIN: matching blob bytes cannot prove completion of
+the separate task metadata update. Even an exact prepared/observed no-op cannot
+establish historical metadata completion through these two injected operations.
+A normal acknowledged writeDoc return is the only completion signal this boundary
+accepts. There is no automatic metadata repair or retry.
+
+A second actual-operation regression injects failure at FsBackend.writeBlob after
+it has persisted the document, before unchanged writeDoc can update task metadata.
+After shutdown/reopen, the exact blob exists while has_doc and the doc tag remain
+absent. Reconciliation stays UNCERTAIN and makes zero additional writeDoc calls
+(one actual writeDoc attempt total). Thus even exclusive ownership is insufficient
+for automatic recovery. An owner must stop and obtain authoritative upstream
+blob/metadata completion or reconciliation; public readDoc alone cannot resolve it.
+The tests do not claim atomic blob/metadata persistence or exercise every possible
+metadata-update failure point.
+
+This is not exactly-once/no-duplicate delivery: after a later overwrite,
 there is no receipt proving whether the ambiguous write once existed. Never
 blindly regenerate IDs or retry effects after ambiguous output.
 
@@ -126,7 +153,8 @@ it is not a guarantee derived from null. Metadata is not proof of blob absence.
 
 Smallest usable present-day contract: one external serialized owner for the task's
 entire doc, including native Backlog writers, with independently established
-initial absence, retaining the exact prepared envelope across uncertain writes.
+initial absence, retaining the exact prepared envelope across uncertain writes and halting when
+completion is uncertain (including when only matching blob bytes can be read).
 This package does not implement a distributed lock or enforce that ownership.
 If that contract cannot be enforced, updates/initialization are unsupported.
 Smallest upstream extension for safe competing updates: a task-doc conditional

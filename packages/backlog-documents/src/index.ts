@@ -55,7 +55,12 @@ function decode(raw: string, limits: Limits): { record: RecordV1; contents: stri
   const at = raw.lastIndexOf(marker);
   if (at < 0 || !raw.endsWith(end)) return fail('MISSING_HISTORY', 'No complete envelope history');
   let r: RecordV1;
-  try { r = JSON.parse(unbase(raw.slice(at + marker.length, -end.length)).toString('utf8')); }
+  try {
+    const metadata = unbase(raw.slice(at + marker.length, -end.length));
+    const text = metadata.toString('utf8');
+    if (!metadata.equals(bytes(text))) fail('CORRUPT', 'Invalid UTF-8 history metadata');
+    r = JSON.parse(text);
+  }
   catch (e) { if (e instanceof DocumentError) throw e; return fail('CORRUPT', 'Invalid history encoding'); }
   if (!r || r.format !== 'backlog-document' || r.version !== 1 || !['snapshots', 'reverse-patches'].includes(r.strategy)) return fail('INVALID', 'Unsupported record format/version');
   if (!Array.isArray(r.revisions) || !r.revisions.length) return fail('MISSING_HISTORY', 'Empty revision chain');
@@ -103,6 +108,21 @@ export function prepare(content: string, references: Reference[], strategy: Form
   if (old && strategy === 'reverse-patches') revisions[1] = { ...revisions[1], patch: reverse(content, old.contents[0]) };
   return encode(content, { format: 'backlog-document', version: 1, strategy, revisionCount: revisions.length, revisions }, limits);
 }
+// Only a no-op or one append is supported, never replacement/adoption/pruning.
+function validateAppend(prepared: string, observed: string | null, limits: Limits) {
+  const next = decode(prepared, limits);
+  if (observed === null) {
+    if (next.record.revisions.length !== 1) fail('INVALID', 'Initialization requires one revision');
+    return;
+  }
+  const old = decode(observed, limits);
+  if (prepared === observed) return;
+  if (next.record.strategy !== old.record.strategy || next.record.revisions.length !== old.record.revisions.length + 1) fail('INVALID', 'Expected one history-preserving append');
+  for (let i = 0; i < old.record.revisions.length; i++) {
+    const a = old.record.revisions[i], b = next.record.revisions[i + 1];
+    if (a.id !== b.id || a.digest !== b.digest || old.contents[i] !== next.contents[i + 1] || JSON.stringify(a.references) !== JSON.stringify(b.references)) fail('INVALID', 'Append must preserve all original revisions and references');
+  }
+}
 /** Caller must serialize ALL writers externally, including native Backlog users.
  * observed is a diagnostic stale-read guard, NOT compare-and-swap.
  * null is never interpreted as safe absence; initialize requires external proof.
@@ -115,9 +135,9 @@ export class TaskDocumentBoundary {
     return view(raw, undefined, this.limits);
   }
   async writePrepared(task: string, prepared: string, observed: string | null, exclusiveInitialization = false): Promise<void> {
-    decode(prepared, this.limits);
+    validateAppend(prepared, observed, this.limits);
     const current = await this.ops.readDoc(task);
-    if (current === prepared) return; // observed exact persistence, not durable exactly-once
+    if (current === prepared) fail('UNCERTAIN', 'Prepared blob is present; task metadata completion is not established. Do not replay');
     if (current === null && !(exclusiveInitialization && observed === null)) fail('UNAVAILABLE', 'Initialization needs exclusive external proof of absence');
     if (current !== observed) fail('STALE', 'Observed document changed before write (not CAS)');
     try { await this.ops.writeDoc(task, prepared); }

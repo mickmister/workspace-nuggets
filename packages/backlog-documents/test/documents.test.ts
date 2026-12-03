@@ -119,8 +119,8 @@ test('actual pinned Backlog operations: reopen, ambiguous ack, stale race and bl
     await engine.shutdown(); await engine.ensureSetup(cfg);
     assert.equal(await ops.readDoc(task), prepared);
     const beforeRetry = writes;
-    await boundary.writePrepared(task, prepared, previous);
-    assert.equal(writes, beforeRetry); // exact persistence observed; no retry of known write
+    await assert.rejects(boundary.writePrepared(task, prepared, previous), code('UNCERTAIN'));
+    assert.equal(writes, beforeRetry); // blob persistence alone cannot establish metadata completion
     await assert.rejects(boundary.writePrepared(task, previous, previous), code('STALE'));
     // Both callers pass the same stale-read guard, then actual public writes race.
     let arrived = 0; let release!: () => void;
@@ -145,6 +145,76 @@ test('actual pinned Backlog operations: reopen, ambiguous ack, stale race and bl
     assert.equal(await ops.readDoc(task), winner);
     await engine.deleteDoc(cfg, task);
     assert.equal(await ops.readDoc(task), null);
+    assert.equal(await engine.countTasks(cfg, ''), 1);
+    // Real writeDoc can persist the blob but fail before its separate metadata update.
+    const partial = prepare('blob only', refs, 'snapshots', undefined, defaultLimits, 'partial');
+    const writeBlob = backend.writeBlob.bind(backend);
+    backend.writeBlob = async (path, content) => {
+      await writeBlob(path, content);
+      if (path.endsWith('/doc')) throw new Error('failure after blob persistence, before task metadata');
+    };
+    const beforePartial = writes;
+    try {
+      await assert.rejects(boundary.writePrepared(task, partial, null, true), code('UNCERTAIN'));
+    } finally { backend.writeBlob = writeBlob; }
+    await engine.shutdown(); await engine.ensureSetup(cfg);
+    assert.equal(await ops.readDoc(task), partial);
+    const partialTask = (await engine.exportTasks(cfg, ''))[0];
+    assert.notEqual(partialTask.has_doc, true);
+    assert.ok(!partialTask.tags?.includes('doc'));
+    await assert.rejects(boundary.writePrepared(task, partial, null, true), code('UNCERTAIN'));
+    assert.equal(writes, beforePartial + 1); // do not replay or claim metadata repair
+    assert.notEqual((await engine.exportTasks(cfg, ''))[0].has_doc, true);
+    console.log(JSON.stringify({ partialWrite: 'blob persisted; metadata absent after reopen; reconciliation remains UNCERTAIN', actualWriteDocCalls: writes - beforePartial }));
+  } finally { await engine.shutdown(); await rm(dataDir, { recursive: true, force: true }); }
+});
+
+
+test('actual operations reject corrupt metadata and destructive prepared/observed pairs before writes', async () => {
+  const dataDir = await mkdtemp(join(homedir(), 'backlog-doc-validation-'));
+  const cfg = { dataDir, backend: new FsBackend(), agentId: 'bounded-validation' };
+  let writes = 0;
+  try {
+    await engine.ensureSetup(cfg);
+    const task = (await engine.addTask(cfg, 'Validation qualification', {})).match(/[a-f0-9-]{36}/)![0];
+    const boundary = new TaskDocumentBoundary({
+      readDoc: id => engine.readDoc(cfg, id),
+      writeDoc: (id, raw) => { writes++; return engine.writeDoc(cfg, id, raw); }
+    });
+    for (const strategy of ['snapshots', 'reverse-patches'] as Format[]) {
+      await engine.deleteDoc(cfg, task);
+      const first = prepare('first', refs, strategy, undefined, defaultLimits, 'first');
+      const current = prepare('second', refs, strategy, first, defaultLimits, 'second');
+      await boundary.writePrepared(task, first, null, true);
+      await boundary.writePrepared(task, current, first);
+      const before = writes;
+      const reset = prepare('replacement', [], strategy);
+      const changedRefs = mutate(prepare('third', refs, strategy, current), r => r.revisions[1].references[0].id = 'altered');
+      const changedBytes = prepare('third', refs, strategy, prepare('altered second', refs, strategy, first, defaultLimits, 'second'));
+      for (const destructive of [reset, first, changedRefs, changedBytes]) {
+        await assert.rejects(boundary.writePrepared(task, destructive, current), code('INVALID'));
+        assert.equal(await engine.readDoc(cfg, task), current);
+      }
+      // Corrupt a multibyte reference inside canonical base64, leaving content digests valid.
+      const unicode = prepare('text', [{ ...refs[0], id: 'référence' }], strategy);
+      const marker = '\n\n<!-- backlog-document-history-v1\n';
+      const at = unicode.lastIndexOf(marker);
+      const metadata = Buffer.from(unicode.slice(at + marker.length, -5), 'base64');
+      const byteAt = metadata.indexOf(Buffer.from('é'));
+      assert.ok(byteAt >= 0);
+      metadata[byteAt] = 0xff;
+      const corrupt = unicode.slice(0, at) + marker + metadata.toString('base64') + '\n-->\n';
+      assert.throws(() => view(corrupt), code('CORRUPT'));
+      assert.throws(() => prepare('next', refs, strategy, corrupt), code('CORRUPT'));
+      await assert.rejects(boundary.writePrepared(task, corrupt, current), code('CORRUPT'));
+      assert.equal(writes, before);
+      assert.equal(await engine.readDoc(cfg, task), current);
+      // Explicitly prove no implicit plain-Markdown adoption even with matching observation.
+      await engine.writeDoc(cfg, task, 'plain markdown');
+      await assert.rejects(boundary.writePrepared(task, reset, 'plain markdown'), code('MISSING_HISTORY'));
+      assert.equal(writes, before);
+      assert.equal(await engine.readDoc(cfg, task), 'plain markdown');
+    }
     assert.equal(await engine.countTasks(cfg, ''), 1);
   } finally { await engine.shutdown(); await rm(dataDir, { recursive: true, force: true }); }
 });
