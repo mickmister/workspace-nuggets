@@ -1,0 +1,144 @@
+# Private Backlog task document proof — task-62a.13, lane A
+
+Maintained qualification and reusable boundary, **not operational integration**.
+Base inspected: `ad95cbdd284e43b401463e0d6f75375406c54108` (matched assignment).
+The separate review-publication commit was unavailable in this worktree's object
+store; no ReviewService was copied, assumed integrated, or replaced.
+
+## Reproduce
+
+From repository root, explicitly enter the bounded setup on every invocation:
+
+```sh
+nix develop path:"$PWD/packages/backlog-documents/env" --no-update-lock-file --command bash -c \
+  'cd packages/backlog-documents && npm ci --ignore-scripts --no-audit --no-fund && npm run check && npm test'
+# Optional network provenance check (git, tar, cmp):
+bash packages/backlog-documents/qualification/verify-upstream.sh
+```
+
+The flake path contains only the two environment declaration files, not the
+workspace or generated dependencies. npm lock pins the exact dependency closure;
+npm outputs are not Nix-cached. Initial installation used runner Node 22.23.4;
+clean reinstall, typecheck and tests were exercised under pinned Nix Node 22.16.0.
+No root package wiring or existing npm release workflow is changed.
+
+`qualification/upstream/*.ts` are byte-for-byte unchanged `src/engine` files from
+`https://github.com/backloghq/backlog` commit
+`b449d9fa975e5773b815f8730aeb17cdf029cfc8`, MIT license retained. SHA256SUMS
+is checked permanently; the optional script independently compares against Git.
+This minimal engine-module closure runs only in tests through tsx, with released
+`@backloghq/agentdb@2.3.0` and its locked dependencies. It is not a source-built
+operational CLI substitute, maintained fork, or newly published Backlog package.
+Both `npm view @backloghq/backlog version --json` and
+`npm view agent-teams-task-mcp@2.4.3 version --json` returned E404 during this
+qualification (the latter reported unpublished). No released Backlog operation
+package was available. Recheck distribution availability before operational use.
+
+## Contract and envelope
+
+`src/index.ts` imports no Backlog/AgentDB source. Inject task-bound read/write
+operations, e.g. closures over actual Backlog `readDoc(config,id)` and
+`writeDoc(config,id,raw)`. Tasks are real pre-existing task owners; the package
+never creates revision tasks, changes lifecycle, or writes AgentDB directly.
+Tests create exactly one disposable task using actual `addTask`, inspect actual
+queries, and exercise `deleteDoc`. No second head database exists.
+
+The current Markdown bytes are first, followed by a terminal HTML comment with
+base64 JSON metadata. `view` returns only visible content and separately typed
+revision/reference metadata; callers must use this view, not display raw blob
+source as a clean document. Ordinary Backlog raw reads still expose the comment.
+Empty text, BOM, CRLF, trailing whitespace, Unicode normalization distinctions and
+multibyte patch boundaries are byte-preserved for valid UTF-8 text. Unpaired JS
+surrogates are rejected rather than silently replaced. Arbitrary non-UTF-8 binary
+is outside the upstream string API and this contract.
+
+Record format `backlog-document`, version 1, explicit strategy and revision count
+are validated on every open/write. Opaque random UUID identities are distinct
+from SHA-256 content digests. Supplied references retain original IDs, versions
+and snapshots; they confer no review approval. Exact unchanged bytes AND references
+are a no-op. Changed references or returning to older content makes a new identity,
+with equal content digest where appropriate. The form reference fixture preserves
+response949f5910/version40b6c1eeb51f536367db3c7b2f94610a2f766eae/
+snapshot08f889406fa3464c9e498fcb3266c3122b35e05e. The review fixture is explicitly
+synthetic, not an invented approval. Later code authority does not rewrite the
+original form answer.
+
+Both strategies remain explicit; no production/default format has been chosen:
+
+* `snapshots`: each revision stores full base64 UTF-8 bytes, including the head.
+* `reverse-patches`: head uses visible bytes; each older revision carries a single
+  reverse byte splice (common prefix/suffix, removed count, base64 replacement).
+  This bounded algorithm favors localized edits, not multiple distant edits.
+
+Digest mismatch, malformed patch/base64, duplicate IDs, invalid references and
+unsupported versions fail closed. Missing envelope/unknown revision/empty or
+incomplete chain report missing history. No silent migration, pruning or adoption
+of plain Markdown. Revision count catches accidental tail removal; digests are
+integrity checks, **not authenticated tamper evidence**: a malicious complete
+rewrite or deletion with corrected metadata cannot be detected without an external
+trusted receipt. No independent archival guarantee is asserted.
+
+Policy limits: 65,536 UTF-8 envelope bytes and 16 revisions. These are boundary
+limits, not measured Backlog/backend capacity. Exact byte threshold and one-byte
+overflow, oversized input, and revision-count overflow are tested before writes.
+
+## Measured bounded comparison
+
+Four sequential test cases pass, including pinned-source checksum verification.
+Three nearby edits have content sizes **538 / 546 / 546 bytes**:
+
+| Strategy | Final envelope bytes | Actual writeDoc calls | Submitted bytes across writes | readDoc calls including reopen/history checks |
+|---|---:|---:|---:|---:|
+| snapshots | 5,146 | 3 | 11,002 | 7 |
+| reverse-patches | 3,274 | 3 | 6,262 | 7 |
+
+IDs are fixed in the measured fixture; variable ID/reference lengths change sizes.
+For three one-byte wholesale replacements `a → b → c`, snapshots take **673 bytes**
+and reverse patches **737 bytes**. Patches save 1,872 bytes on the nearby-edit
+fixture but cost 64 bytes on tiny replacements. No latency/corpus/stress claim.
+Submitted bytes count encoded strings passed to public writeDoc, not underlying
+AgentDB ops/index/metadata traffic. Both formats are reconstructed byte-for-byte
+after actual engine shutdown/reopen, not just in-memory decoding.
+
+## Demonstrated negative boundary / smallest supported ownership contract
+
+Backlog `writeDoc` unconditionally replaces a blob, then separately updates task
+metadata (`has_doc`, modified, doc tag). There is no expected-version input.
+`writePrepared` performs a diagnostic stale-read check, **not CAS**. A deterministic
+two-caller barrier lets both observe the same base before actual concurrent public
+writeDoc calls: both succeed, one sibling revision is absent from the winner's
+history. This is an accepted negative result, not hidden behind atomic naming.
+Task count remains one. Cross-process/remote-backend races are not qualified.
+
+A wrapper injects acknowledgement loss only AFTER a real writeDoc completes.
+The boundary reports UNCERTAIN; shutdown/reopen proves exact prepared bytes
+persisted. Reconciliation reads those exact bytes and does not replay the known
+write. This is not exactly-once/no-duplicate delivery: after a later overwrite,
+there is no receipt proving whether the ambiguous write once existed. Never
+blindly regenerate IDs or retry effects after ambiguous output.
+
+An actual FsBackend doc-read failure is injected below unchanged public readDoc;
+it returns `null`, exactly as genuine absent blob does. The boundary reports
+UNAVAILABLE and refuses ordinary null-based initialization. The explicit
+`exclusiveInitialization` escape hatch is only for a caller with independent
+proof of absence and exclusive ownership, as in the new disposable test task;
+it is not a guarantee derived from null. Metadata is not proof of blob absence.
+
+Smallest usable present-day contract: one external serialized owner for the task's
+entire doc, including native Backlog writers, with independently established
+initial absence, retaining the exact prepared envelope across uncertain writes.
+This package does not implement a distributed lock or enforce that ownership.
+If that contract cannot be enforced, updates/initialization are unsupported.
+Smallest upstream extension for safe competing updates: a task-doc conditional
+write accepting expected opaque version (including explicit absent token), returning
+new version, with distinguishable not-found vs read-error results and authoritative
+blob/metadata reconciliation. Durable operation-ID receipts would additionally be
+needed for no-duplicate retry guarantees across intervening writes. Merely adding
+a GET before PUT, or comparing task modified timestamps, does not supply any of
+these guarantees. No direct AgentDB bypass or parallel document database is proposed.
+
+No production cutover, taskless-document requirement, browser credentials, package
+publication/Nugs2.0 release, historical-pin replacement, or reviewer action-task
+policy change is made. Independent review/tester, remote candidate retention and
+latest-destination integration qualification are host/parent work, not claimed by
+these local tests. This lane neither dispatches nor approves those roles.
