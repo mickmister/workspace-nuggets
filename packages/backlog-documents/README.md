@@ -1,6 +1,12 @@
 # Private Backlog task document proof — task-62a.13, lane A
 
-Maintained qualification and reusable boundary, **not operational integration**.
+Maintained historical task-attached qualification and reusable boundary,
+**not operational integration or the future sole document authority**.
+The separate `packages/documents` first-class domain is the future integration
+direction: stable task-independent UUID document identities, optional task
+references, and renameable nonunique paths as metadata rather than identity.
+This proof remains evidence about Backlog task attachments and their limitations;
+it neither activates that separate domain nor migrates existing attachments.
 Original base inspected: `ad95cbdd284e43b401463e0d6f75375406c54108`.
 This repair deliberately restores only `packages/backlog-documents` from retained
 rejected candidate `6eed202360a311e205f9340bf9a69768e512a398` onto advanced
@@ -43,9 +49,12 @@ This minimal engine-module closure runs only in tests through tsx, with released
 operational CLI substitute, maintained fork, or newly published Backlog package.
 Prior qualification reported E404 for `@backloghq/backlog` and
 `agent-teams-task-mcp@2.4.3`; distribution availability is not requalified here.
-Operational published nugs 0.1.8/Git/history remains unchanged. The intended single
-authoritative path is Nugs → Backlog → AgentDB → S3; these local filesystem tests
-do not qualify S3 or operational integration.
+Operational published nugs 0.1.8/Git/history remains unchanged. For this historical
+task-attached proof, the exercised path is Nugs → Backlog → AgentDB → S3;
+these local filesystem tests do not qualify S3 or operational integration.
+That proof path does not establish Backlog attachments as the future authority
+for all documents; the separate task-independent domain requires its own
+consumer and authorization integration.
 
 ## Contract and envelope
 
@@ -174,9 +183,12 @@ new version, with distinguishable not-found vs read-error results and authoritat
 blob/metadata reconciliation. Durable operation-ID receipts would additionally be
 needed for no-duplicate retry guarantees across intervening writes. Merely adding
 a GET before PUT, or comparing task modified timestamps, does not supply any of
-these guarantees. No direct AgentDB bypass or parallel document database is proposed.
+these guarantees. This task-attached proof proposes no direct AgentDB bypass or
+parallel document database; it does not constrain the separate first-class
+`packages/documents` integration direction described above.
 
-No production cutover, taskless-document requirement, browser credentials, package
+This historical proof implements no taskless-document requirement; that separate
+direction belongs to `packages/documents`. No production cutover, browser credentials, package
 publication/Nugs2.0 release, historical-pin replacement, or reviewer action-task
 policy change is made. Independent review/tester, remote candidate retention and
 latest-destination integration qualification are host/parent work, not claimed by
