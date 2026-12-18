@@ -1,0 +1,2 @@
+# Preserve pinned upstream bytes; only its known final blank line is exempt.
+qualification/upstream/task-schema.ts whitespace=-blank-at-eof

@@ -1,0 +1,19 @@
+{
+  "name": "@private/issue-workspace-mappings-qualification",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "check": "node --check domain.mjs && node --check local.mjs && node --check live.mjs && node --check worker.mjs && node --check s3.mjs && node --check verify.mjs && node --check disk.mjs && node --check verdicts.mjs && node --check classification.mjs",
+    "test": "vd-disposable run node --max-old-space-size=256 local.mjs",
+    "live": "vd-disposable run node --max-old-space-size=256 live.mjs",
+    "verify": "vd-disposable run node verify.mjs",
+    "disk": "vd-disposable run node --max-old-space-size=256 disk.mjs",
+    "test:classification": "vd-disposable run node --max-old-space-size=256 classification.mjs"
+  },
+  "dependencies": {
+    "@backloghq/agentdb": "2.3.0",
+    "@backloghq/opslog-s3": "0.4.1"
+  }
+}

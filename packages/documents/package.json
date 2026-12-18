@@ -1,0 +1,16 @@
+{
+  "name": "@mickmister/nugs-documents",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {".": "./src/index.ts", "./devframe": "./src/definitions.ts"},
+  "scripts": {
+    "check": "node --max-old-space-size=192 node_modules/typescript/bin/tsc --noEmit",
+    "test": "node --max-old-space-size=256 --experimental-strip-types --test --test-concurrency=1 test/documents.test.ts",
+    "qualify": "node --max-old-space-size=256 --experimental-strip-types --test --test-concurrency=1 test/qualification.test.ts",
+    "qualify:live": "node --max-old-space-size=256 --experimental-strip-types --test --test-concurrency=1 test/live.test.ts",
+    "bundle": "node --max-old-space-size=192 bundle.mjs"
+  },
+  "dependencies": {"devframe": "1.4.0", "zod": "4.6.7"},
+  "devDependencies": {"@types/node": "22.19.0", "typescript": "5.9.3", "esbuild": "0.27.0"}
+}
